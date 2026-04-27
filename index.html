@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>motion.sum — Reel Editor & Motion Designer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Syne:wght@300;400;500;700&family=DM+Sans:ital,wght@0,200;0,300;0,400;1,200&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --bg: #EFF5FB;
+    --bg-deep: #E3EDF7;
+    --ice: #38ADFF;
+    --glacier: #01A0FF;
+    --navy: #1A2733;
+    --navy-fade: rgba(26,39,51,0.6);
+    --glow: rgba(111,174,212,0.18);
+    --frost: rgba(180,215,240,0.22);
+    --frost-border: rgba(111,174,212,0.3);
+    --card-shadow: 0 8px 40px rgba(100,160,210,0.12), 0 2px 8px rgba(100,160,210,0.08);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--navy);
+    overflow-x: hidden;
+    cursor: none;
+  }
+
+  /* ── CUSTOM CURSOR ── */
+  .cursor {
+    position: fixed; top: 0; left: 0; pointer-events: none; z-index: 9999;
+    mix-blend-mode: multiply;
+  }
+  .cursor-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--glacier);
+    position: absolute; transform: translate(-50%,-50%);
+    transition: transform 0.1s ease;
+  }
+  .cursor-ring {
+    width: 32px; height: 32px; border-radius: 50%;
+    border: 1px solid var(--glacier);
+    position: absolute; transform: translate(-50%,-50%);
+    transition: all 0.18s cubic-bezier(0.25,0.46,0.45,0.94);
+    opacity: 0.6;
+  }
+
+  /* ── NOISE GRAIN OVERLAY ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    background-size: 180px;
+    pointer-events: none; z-index: 9998; opacity: 0.55;
+  }
+
+  /* ── HERO ── */
+  .hero {
+    min-height: 100svh;
+    background: linear-gradient(160deg, #DFF0FA 0%, #EFF5FB 40%, #F5F9FD 70%, #E8F2F9 100%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 6rem 2rem 4rem;
+    position: relative; overflow: hidden;
+  }
+
+  .hero::after {
+    content: '';
+    position: absolute; top: -30%; left: -20%;
+    width: 80%; height: 80%;
+    background: radial-gradient(ellipse at center, rgba(111,174,212,0.18) 0%, transparent 70%);
+    animation: driftA 12s ease-in-out infinite alternate;
+    pointer-events: none;
+  }
+
+  .hero-orb {
+    position: absolute; bottom: -10%; right: -10%;
+    width: 55%; height: 55%;
+    background: radial-gradient(ellipse at center, rgba(184,212,232,0.22) 0%, transparent 65%);
+    animation: driftB 15s ease-in-out infinite alternate;
+    pointer-events: none;
+  }
+
+  @keyframes driftA { from { transform: translate(0,0) scale(1); } to { transform: translate(4%,3%) scale(1.08); } }
+  @keyframes driftB { from { transform: translate(0,0) scale(1.05); } to { transform: translate(-3%,-4%) scale(1); } }
+
+  .nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 1.4rem 3rem;
+    backdrop-filter: blur(20px) saturate(150%);
+    background: rgba(239,245,251,0.7);
+    border-bottom: 1px solid var(--frost-border);
+  }
+
+  .nav-logo {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.4rem; letter-spacing: 0px;
+    color: var(--navy);
+  }
+
+  .nav-links {
+    display: flex; gap: 2.5rem; list-style: none;
+  }
+
+  .nav-links a {
+    font-family: 'DM Sans', sans-serif; font-weight: 300; font-size: 0.8rem;
+    letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--navy-fade); text-decoration: none;
+    transition: color 0.2s ease;
+  }
+
+  .nav-links a:hover { color: var(--glacier); }
+
+  .hero-content {
+    text-align: center; position: relative; z-index: 2;
+    opacity: 0; transform: translateY(30px);
+    animation: fadeUp 1s cubic-bezier(0.22,0.61,0.36,1) 0.3s forwards;
+  }
+
+  .hero-tag {
+    font-family: 'DM Sans', sans-serif; font-weight: 200; font-size: 0.72rem;
+    letter-spacing: 0.3em; text-transform: uppercase; color: var(--glacier);
+    margin-bottom: 1.2rem; display: block;
+  }
+
+  .hero-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(5rem, 18vw, 14rem);
+    letter-spacing: 0.04em; line-height: 0.92;
+    color: var(--navy);
+    position: relative;
+  }
+
+  .hero-title .shimmer-word {
+    display: inline-block;
+    background: linear-gradient(135deg, var(--navy) 30%, #BDE6FF 48%, #7BCDFF 50%, #B9E5FF 60%);
+    background-size: 300% 100%;
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+    animation: shimmer 4s ease-in-out 1.2s infinite;
+  }
+  
+  .hero-title .shimmer-word-2 {
+    display: inline-block;
+    background: linear-gradient(45deg, var(--navy) 30%, #BDE6FF 48%, #7BCDFF 50%, #B9E5FF 60%);
+    background-size: 300% 100%;
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+    animation: shimmer 4s ease-in-out 1.2s infinite;
+  }
+
+  @keyframes shimmer {
+    0%,100% { background-position: 0% 50%; }
+    50% { background-position: 100% 75%; }
+  }
+
+  .hero-sub {
+    font-family: 'Syne', sans-serif; font-weight: 300; font-size: clamp(0.8rem,2vw,1rem);
+    letter-spacing: 0.15em; text-transform: uppercase; color: var(--navy-fade);
+    margin-top: 1.2rem;
+  }
+
+  .hero-sub span { color: var(--glacier); }
+
+  .hero-ctas {
+    display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;
+    margin-top: 2.8rem;
+    opacity: 0; animation: fadeUp 0.8s ease 0.9s forwards;
+  }
+
+  .btn {
+    font-family: 'Syne', sans-serif; font-weight: 500; font-size: 0.78rem;
+    letter-spacing: 0.15em; text-transform: uppercase;
+    padding: 0.85rem 2.2rem; border-radius: 2px; cursor: none;
+    text-decoration: none; transition: all 0.25s ease;
+    display: inline-flex; align-items: center; gap: 0.5rem;
+  }
+
+  .btn-primary {
+    background: var(--navy); color: #EFF5FB;
+    border: 1px solid var(--navy);
+  }
+  .btn-primary:hover {
+    background: var(--glacier); border-color: var(--glacier);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 28px rgba(111,174,212,0.3);
+  }
+
+  .btn-ghost {
+    background: transparent; color: var(--navy);
+    border: 1px solid var(--frost-border);
+    backdrop-filter: blur(10px);
+  }
+  .btn-ghost:hover {
+    border-color: var(--glacier); color: var(--glacier);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 28px rgba(111,174,212,0.12);
+  }
+
+  .hero-card {
+    margin-top: 4rem;
+    backdrop-filter: blur(24px) saturate(160%);
+    background: rgba(180,215,240,0.12);
+    border: 1px solid var(--frost-border);
+    border-radius: 4px;
+    padding: 1.4rem 2.2rem;
+    display: inline-flex; align-items: center; gap: 1.4rem;
+    box-shadow: var(--card-shadow);
+    opacity: 0; animation: fadeUp 0.8s ease 1.3s forwards;
+  }
+
+  .hero-card-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--glacier);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%,100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.7); }
+  }
+
+  .hero-card p {
+    font-family: 'DM Sans', sans-serif; font-weight: 200; font-size: 0.8rem;
+    letter-spacing: 0.06em; color: var(--navy-fade);
+  }
+
+  .hero-card strong {
+    font-weight: 400; color: var(--navy);
+  }
+
+  /* ── SCROLL INDICATOR ── */
+  .scroll-hint {
+    position: absolute; bottom: 2.5rem; left: 50%; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 0.5rem;
+    opacity: 0; animation: fadeUp 0.8s ease 2s forwards;
+  }
+
+  .scroll-hint span {
+    font-family: 'DM Sans', sans-serif; font-weight: 200; font-size: 0.65rem;
+    letter-spacing: 0.25em; text-transform: uppercase; color: var(--navy-fade);
+  }
+
+  .scroll-line {
+    width: 1px; height: 40px;
+    background: linear-gradient(to bottom, var(--glacier), transparent);
+    animation: scrollPulse 2s ease-in-out infinite;
+  }
+
+  @keyframes scrollPulse {
+    0%,100% { opacity: 0.4; transform: scaleY(1); }
+    50% { opacity: 1; transform: scaleY(1.2); }
+  }
+
+  /* ── SECTION COMMON ── */
+  section { padding: 7rem 2rem; }
+
+  .section-label {
+    font-family: 'DM Sans', sans-serif; font-weight: 200; font-size: 0.68rem;
+    letter-spacing: 0.35em; text-transform: uppercase; color: var(--glacier);
+    margin-bottom: 1rem; display: block;
+  }
+
+  .section-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(2.8rem, 7vw, 5.5rem);
+    letter-spacing: 0.04em; line-height: 1;
+    color: var(--navy);
+  }
+
+  .container { max-width: 1100px; margin: 0 auto; }
+
+  /* ── ABOUT ── */
+  .about {
+    background: var(--bg-deep);
+    border-top: 1px solid var(--frost-border);
+    border-bottom: 1px solid var(--frost-border);
+  }
+
+  .about-inner {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 5rem; align-items: center;
+  }
+
+  .about-text { }
+
+  .about-bio {
+    font-family: 'DM Sans', sans-serif; font-weight: 300; font-size: 1.05rem;
+    line-height: 1.8; color: var(--navy); margin-top: 1.8rem;
+    opacity: 0.85;
+  }
+
+  .about-bio em {
+    font-style: italic; color: var(--glacier); font-weight: 200;
+  }
+
+  .stat-strip {
+    display: flex; gap: 0; margin-top: 2.8rem;
+    border: 1px solid var(--frost-border);
+  }
+
+  .stat {
+    flex: 1; padding: 1.2rem 1.4rem; text-align: center;
+    border-right: 1px solid var(--frost-border);
+    backdrop-filter: blur(10px);
+    background: var(--frost);
+  }
+  .stat:last-child { border-right: none; }
+
+  .stat-num {
+    font-family: 'Bebas Neue', sans-serif; font-size: 2.2rem;
+    color: var(--navy); display: block; line-height: 1;
+  }
+
+  .stat-label {
+    font-family: 'DM Sans', sans-serif; font-weight: 200; font-size: 0.68rem;
+    letter-spacing: 0.2em; text-transform: uppercase; color: var(--navy-fade);
+    margin-top: 0.3rem; display: block;
+  }
+
+  .about-logo-wrap {
+    position: relative; display: flex; align-items: center; justify-content: center;
+  }
+
+  .logo-hex {
+    width: 200px; height: 200px; border-radius: 50%;
+    background: linear-gradient(135deg, #C8E0F0 0%, #E8F3FA 50%, #B8D4E8 100%);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 60px rgba(111,174,212,0.2), 0 0 20px rgba(111,174,212,0.1);
+    position: relative; overflow: hidden;
+  }
+
+  .logo-hex::before {
+    content: '';
+    position: absolute; inset: -2px;
+    border-radius: 50%;
+    background: conic-gradient(from 0deg, var(--glacier), var(--ice), #EFF5FB, var(--glacier));
+    z-index: -1;
+    animation: rotate 6s linear infinite;
+  }
+
+  @keyframes rotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+  .logo-text {
+    font-family: 'Bebas Neue', sans-serif; font-size: 3rem;
+    color: var(--navy); letter-spacing: 0.08em; position: relative; z-index: 1;
+  }
+
+  .logo-ring {
+    position: absolute; width: 240px; height: 240px; border-radius: 50%;
+    border: 1px solid rgba(111,174,212,0.25);
+    animation: ringPulse 3s ease-in-out infinite;
+  }
+
+  .logo-ring-2 {
+    width: 280px; height: 280px;
+    border-color: rgba(111,174,212,0.12);
+    animation-delay: 1.5s;
+  }
+
+  @keyframes ringPulse {
+    0%,100% { transform: scale(1); opacity: 0.6; }
+    50% { transform: scale(1.04); opacity: 1; }
+  }
+
+  /* ── SERVICES ── */
+  .services-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5px;
+    margin-top: 4rem;
+    border: 1px solid var(--frost-border);
+  }
+
+  .service-card {
+    backdrop-filter: blur(20px) saturate(140%);
+    background: rgba(180,215,240,0.08);
+    padding: 2.8rem 2.2rem;
+    border-right: 1px solid var(--frost-border);
+    transition: all 0.35s cubic-bezier(0.22,0.61,0.36,1);
+    position: relative; overflow: hidden;
+  }
+
+  .service-card:last-child { border-right: none; }
+
+  .service-card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--glacier), transparent);
+    opacity: 0; transition: opacity 0.35s ease;
+  }
+
+  .service-card:hover {
+    background: rgba(111,174,212,0.1);
+    transform: translateY(-4px);
+    box-shadow: var(--card-shadow);
+  }
+
+  .service-card:hover::before { opacity: 1; }
+
+  .service-num {
+    font-family: 'Bebas Neue', sans-serif; font-size: 4rem;
+    color: rgba(111,174,212,0.18); line-height: 1;
+    margin-bottom: 1rem;
+  }
+
+  .service-icon {
+    font-size: 1.4rem; margin-bottom: 1.2rem; display: block;
+  }
+
+  .service-name {
+    font-family: 'Bebas Neue', sans-serif; font-size: 1.6rem;
+    letter-spacing: 0.04em; color: var(--navy); margin-bottom: 0.8rem;
+  }
+
+  .service-desc {
+    font-family: 'DM Sans', sans-serif; font-weight: 200; font-size: 0.85rem;
+    line-height: 1.75; color: var(--navy-fade);
+  }
+
+  .services-footer {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-top: 3rem; padding-top: 2rem;
+    border-top: 1px solid var(--frost-border);
+    flex-wrap: wrap; gap: 1rem;
+  }
+
+  .services-footer p {
+    font-family: 'DM Sans', sans-serif; font-weight: 200; font-size: 0.85rem;
+    color: var(--navy-fade); font-style: italic;
+  }
+
+  /* ── COLLAB ── */
+  .collab {
+    background: linear-gradient(180deg, var(--bg) 0%, var(--bg-deep) 100%);
+    border-top: 1px solid var(--frost-border);
+  }
+
+  .collab-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 2rem;
+    margin-top: 4rem;
+  }
+
+  .collab-card {
+    backdrop-filter: blur(24px) saturate(150%);
+    background: rgba(180,215,240,0.1);
+    border: 1px solid var(--frost-border);
+    padding: 2.4rem;
+    transition: all 0.3s ease;
+    position: relative;
+  }
+
+  .collab-card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--card-shadow);
+    background: rgba(111,174,212,0.08);
+  }
+
+  .collab-platform {
+    font-family: 'DM Sans', sans-serif; font-weight: 200; font-size: 0.65rem;
+    letter-spacing: 0.3em; text-transform: uppercase; color: var(--glacier);
+    margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;
+  }
+
+  .collab-platform::before {
+    content: ''; width: 20px; height: 1px; background: var(--glacier);
+  }
+
+  .collab-handle {
+    font-family: 'Bebas Neue', sans-serif; font-size: 2.2rem;
+    letter-spacing: 0.04em; color: var(--navy); margin-bottom: 0.5rem;
+  }
+
+  .collab-desc {
+    font-family: 'DM Sans', sans-serif; font-weight: 200; font-size: 0.82rem;
+    color: var(--navy-fade); line-height: 1.7; margin-bottom: 1.6rem;
+  }
+
+  .collab-link {
+    font-family: 'Syne', sans-serif; font-weight: 500; font-size: 0.7rem;
+    letter-spacing: 0.18em; text-transform: uppercase;
+    color: var(--glacier); text-decoration: none;
+    display: inline-flex; align-items: center; gap: 0.5rem;
+    transition: gap 0.2s ease;
+  }
+
+  .collab-link::after { content: '→'; }
+  .collab-link:hover { gap: 0.8rem; }
+
+  /* ── FOOTER ── */
+  footer {
+    background: var(--navy);
+    padding: 4rem 2rem 3rem;
+    text-align: center;
+    border-top: 1px solid rgba(111,174,212,0.15);
+  }
+
+  .footer-inner { max-width: 700px; margin: 0 auto; }
+
+  .footer-logo {
+    font-family: 'Bebas Neue', sans-serif; font-size: 3rem;
+    letter-spacing: 0.08em;
+    background: linear-gradient(90deg, var(--ice), var(--glacier));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 0.5rem;
+  }
+
+  .footer-tagline {
+    font-family: 'DM Sans', sans-serif; font-weight: 200; font-size: 0.78rem;
+    letter-spacing: 0.2em; text-transform: uppercase;
+    color: rgba(184,212,232,0.5); margin-bottom: 2.5rem;
+  }
+
+  .footer-cta {
+    font-family: 'DM Sans', sans-serif; font-weight: 300; font-size: 0.9rem;
+    color: rgba(184,212,232,0.7); font-style: italic; margin-bottom: 2rem;
+  }
+
+  .footer-links {
+    display: flex; gap: 2rem; justify-content: center;
+    list-style: none; margin-bottom: 2.5rem; flex-wrap: wrap;
+  }
+
+  .footer-links a {
+    font-family: 'Syne', sans-serif; font-weight: 400; font-size: 0.72rem;
+    letter-spacing: 0.2em; text-transform: uppercase;
+    color: rgba(184,212,232,0.5); text-decoration: none;
+    transition: color 0.2s ease;
+  }
+
+  .footer-links a:hover { color: var(--ice); }
+
+  .footer-copy {
+    font-family: 'DM Sans', sans-serif; font-weight: 200; font-size: 0.68rem;
+    color: rgba(184,212,232,0.25); letter-spacing: 0.1em;
+  }
+
+  .footer-divider {
+    width: 60px; height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(111,174,212,0.4), transparent);
+    margin: 2rem auto;
+  }
+
+  /* ── ANIMATIONS ── */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(30px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .reveal {
+    opacity: 0; transform: translateY(24px);
+    transition: opacity 0.7s cubic-bezier(0.22,0.61,0.36,1), transform 0.7s cubic-bezier(0.22,0.61,0.36,1);
+  }
+  .reveal.visible { opacity: 1; transform: translateY(0); }
+  .reveal-delay-1 { transition-delay: 0.1s; }
+  .reveal-delay-2 { transition-delay: 0.2s; }
+  .reveal-delay-3 { transition-delay: 0.3s; }
+  .reveal-delay-4 { transition-delay: 0.4s; }
+
+  /* ── MOBILE ── */
+  @media (max-width: 768px) {
+    .nav { padding: 1rem 1.5rem; }
+    .nav-links { display: none; }
+    section { padding: 5rem 1.5rem; }
+    .about-inner { grid-template-columns: 1fr; gap: 3rem; }
+    .about-logo-wrap { order: -1; }
+    .logo-hex { width: 140px; height: 140px; }
+    .logo-text { font-size: 2rem; }
+    .logo-ring { width: 170px; height: 170px; }
+    .logo-ring-2 { width: 200px; height: 200px; }
+    .services-grid { grid-template-columns: 1fr; }
+    .service-card { border-right: none; border-bottom: 1px solid var(--frost-border); }
+    .collab-grid { grid-template-columns: 1fr; }
+    .stat-strip { flex-direction: column; }
+    .stat { border-right: none; border-bottom: 1px solid var(--frost-border); }
+    .stat:last-child { border-bottom: none; }
+    .services-footer { flex-direction: column; align-items: flex-start; }
+  }
+
+  @media (max-width: 480px) {
+    .hero-ctas { flex-direction: column; align-items: center; }
+    .btn { width: 100%; justify-content: center; }
+  }
+</style>
+</head>
+<body>
+
+<!-- CURSOR -->
+<div class="cursor" id="cursor">
+  <div class="cursor-ring" id="cursorRing"></div>
+  <div class="cursor-dot" id="cursorDot"></div>
+</div>
+
+<!-- NAV -->
+<nav class="nav">
+  <div class="nav-logo">motion.sum</div>
+  <ul class="nav-links">
+    <li><a href="#about">About</a></li>
+    <li><a href="#services">Services</a></li>
+    <li><a href="#collab">Collab</a></li>
+    <li><a href="#contact">Contact</a></li>
+  </ul>
+</nav>
+
+<!-- HERO -->
+<section class="hero" id="home">
+  <div class="hero-orb"></div>
+
+  <div class="hero-content">
+    <span class="hero-tag">Reel Editor · Motion Designer · he/his</span>
+    <h1 class="hero-title">
+      <span class="shimmer-word">motion</span>.<span class="shimmer-word-2">sum</span>
+    </h1>
+    <p class="hero-sub">Raw Footage <span>→</span> Cinematic · 2.5 Years In</p>
+
+    <div class="hero-ctas">
+      <a href="#services" class="btn btn-primary">View Services</a>
+      <a href="https://www.instagram.com/motion.sum?igsh=OHg1bjg0ZnFjdW83" target="_blank" class="btn btn-ghost">Watch My Work ↗</a>
+    </div>
+
+    <div class="hero-card">
+      <div class="hero-card-dot"></div>
+      <p><strong>@Sum-Motions</strong> — Available for paid projects<br>DM or mail to get started</p>
+    </div>
+  </div>
+
+  <div class="scroll-hint">
+    <span>Scroll</span>
+    <div class="scroll-line"></div>
+  </div>
+</section>
+
+<!-- ABOUT -->
+<section class="about" id="about">
+  <div class="container">
+    <div class="about-inner">
+      <div class="about-text">
+        <span class="section-label reveal">About</span>
+        <h2 class="section-title reveal reveal-delay-1">Sum<br>Motions</h2>
+        <p class="about-bio reveal reveal-delay-2">
+          I turn raw footage into <em>content that holds attention</em>. Based in the short-form world — Reels, Shorts, TikTok — I work at the intersection of motion design and editing. Not just cuts and transitions, but <em>designed visuals built into the edit itself</em>. 2.5 years of turning nothing into something worth watching.
+        </p>
+        <div class="stat-strip reveal reveal-delay-3">
+          <div class="stat">
+            <span class="stat-num">24</span>
+            <span class="stat-label">Posts</span>
+          </div>
+          <div class="stat">
+            <span class="stat-num">2.5</span>
+            <span class="stat-label">Yrs Exp</span>
+          </div>
+          <div class="stat">
+            <span class="stat-num">Raw</span>
+            <span class="stat-label">→ Cinematic</span>
+          </div>
+        </div>
+      </div>
+      <div class="about-logo-wrap reveal reveal-delay-2">
+        <div class="logo-ring logo-ring-2"></div>
+        <div class="logo-ring"></div>
+        <div class="logo-hex">
+          <span class="logo-text">SM</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SERVICES -->
+<section id="services">
+  <div class="container">
+    <span class="section-label reveal">What I Build</span>
+    <h2 class="section-title reveal reveal-delay-1">Services</h2>
+
+    <div class="services-grid reveal reveal-delay-2">
+      <div class="service-card">
+        <div class="service-num">01</div>
+        <span class="service-icon">✂️</span>
+        <h3 class="service-name">Reel Editing</h3>
+        <p class="service-desc">Short-form content built for retention. High-impact cuts, platform-optimized pacing for Reels, Shorts, and TikTok. Every second earns its place.</p>
+      </div>
+      <div class="service-card">
+        <div class="service-num">02</div>
+        <span class="service-icon">⚡</span>
+        <h3 class="service-name">Motion Design</h3>
+        <p class="service-desc">Integrated motion graphics within the edit — not afterthoughts, but designed visuals that are part of the story. B-roll elevated to something real.</p>
+      </div>
+      <div class="service-card">
+        <div class="service-num">03</div>
+        <span class="service-icon">📦</span>
+        <h3 class="service-name">Raw → Packaged</h3>
+        <p class="service-desc">Send me your footage. Get back a ready-to-post video. No back-and-forth chaos — just a clean, finished product you can drop straight to feed.</p>
+      </div>
+    </div>
+
+    <div class="services-footer reveal reveal-delay-3">
+      <p>"From raw files to high retention, quality content."</p>
+      <div style="display:flex;gap:1rem;flex-wrap:wrap;">
+        <a href="https://instagram.com/motion.sum" target="_blank" class="btn btn-primary" style="font-size:0.72rem;padding:0.7rem 1.8rem;">DM for Paid Work</a>
+        <a href="mailto: sumitbusiness933@gmail.com" class="btn btn-ghost" style="font-size:0.72rem;padding:0.7rem 1.8rem;" id="contact">Mail Me</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- COLLAB -->
+<section class="collab" id="collab">
+  <div class="container">
+    <span class="section-label reveal">People I Roll With</span>
+    <h2 class="section-title reveal reveal-delay-1">Collab</h2>
+
+    <div class="collab-grid">
+      <div class="collab-card reveal reveal-delay-2">
+        <div class="collab-platform">YouTube</div>
+        <div class="collab-handle">@Sum-Motions</div>
+        <p class="collab-desc">My own channel — where the process lives. Edits, breakdowns, motion design work. If you want to see the craft before you commit, start here.</p>
+        <a href="https://youtube.com/@Sum-Motions" target="_blank" class="collab-link">Watch the channel</a>
+      </div>
+      <div class="collab-card reveal reveal-delay-3">
+        <div class="collab-platform">Instagram</div>
+        <div class="collab-handle">@_Motion.Apex</div>
+        <p class="collab-desc">Fellow creator in the motion space. Sharp work, same world. Worth a look if you're into this kind of craft — we collaborate when the brief calls for it.</p>
+        <a href="https://instagram.com/_motion.apex" target="_blank" class="collab-link">Check his work</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-inner">
+    <div class="footer-logo">motion.sum</div>
+    <div class="footer-tagline">Reel Editor · Motion Designer · he/his</div>
+    <div class="footer-divider"></div>
+    <p class="footer-cta">"DM or mail for paid work."</p>
+    <ul class="footer-links">
+      <li><a href="https://instagram.com/motion.sum" target="_blank">Instagram</a></li>
+      <li><a href="https://youtube.com/@Sum-Motions" target="_blank">YouTube</a></li>
+    </ul>
+    <p class="footer-copy">© 2025 motion.sum · All rights reserved</p>
+  </div>
+</footer>
+
+<script>
+  // ── Cursor ──
+  const cursor = document.getElementById('cursor');
+  const dot = document.getElementById('cursorDot');
+  const ring = document.getElementById('cursorRing');
+  let mouseX = 0, mouseY = 0, ringX = 0, ringY = 0;
+
+  document.addEventListener('mousemove', e => {
+    mouseX = e.clientX; mouseY = e.clientY;
+    dot.style.left = mouseX + 'px'; dot.style.top = mouseY + 'px';
+  });
+
+  function animateRing() {
+    ringX += (mouseX - ringX) * 0.12;
+    ringY += (mouseY - ringY) * 0.12;
+    ring.style.left = ringX + 'px'; ring.style.top = ringY + 'px';
+    requestAnimationFrame(animateRing);
+  }
+  animateRing();
+
+  document.querySelectorAll('a, button').forEach(el => {
+    el.addEventListener('mouseenter', () => { ring.style.width = '48px'; ring.style.height = '48px'; ring.style.opacity = '1'; });
+    el.addEventListener('mouseleave', () => { ring.style.width = '32px'; ring.style.height = '32px'; ring.style.opacity = '0.6'; });
+  });
+
+  // ── Scroll reveal ──
+  const reveals = document.querySelectorAll('.reveal');
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); } });
+  }, { threshold: 0.1 });
+  reveals.forEach(el => observer.observe(el));
+
+  // ── Parallax hero ──
+  window.addEventListener('scroll', () => {
+    const hero = document.querySelector('.hero');
+    const scroll = window.scrollY;
+    if (scroll < window.innerHeight) {
+      hero.style.backgroundPosition = `center ${scroll * 0.3}px`;
+    }
+  });
+</script>
+</body>
+</html>
